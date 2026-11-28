@@ -1518,9 +1518,11 @@
         document.getElementById('roblox-modal-name').textContent =
           robloxData.roblox_username || 'Usuario de Roblox';
         document.getElementById('roblox-modal-id').textContent = 'ID: ' + robloxData.roblox_id;
-        document.getElementById('roblox-modal-avatar').src =
-          robloxData.roblox_avatar ||
+        const av = robloxData.roblox_avatar ||
           `https://www.roblox.com/headshot-thumbnail/image?userId=${robloxData.roblox_id}&width=420&height=420&format=png`;
+        // Anti-caché: fuerza al navegador a pedir la imagen actualizada
+        document.getElementById('roblox-modal-avatar').src =
+          av + (av.includes('?') ? '&' : '?') + '_v=' + Date.now();
         modal.classList.add('active');
       } else {
         alert('Aún no tienes cuenta de Roblox vinculada.\nVe a Verificación → Paso 2 para conectarla.');

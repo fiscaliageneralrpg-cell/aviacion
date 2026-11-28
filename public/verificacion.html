@@ -404,7 +404,9 @@
         estado.roblox_username || 'Usuario de Roblox';
       document.getElementById('confirm-roblox-id').textContent = 'ID: ' + (estado.roblox_id || '—');
       if (estado.roblox_avatar) {
-        document.getElementById('confirm-roblox-avatar').src = estado.roblox_avatar;
+        const av = estado.roblox_avatar;
+        document.getElementById('confirm-roblox-avatar').src =
+          av + (av.includes('?') ? '&' : '?') + '_v=' + Date.now();
       }
     }
 

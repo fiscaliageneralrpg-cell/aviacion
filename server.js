@@ -303,6 +303,33 @@ app.get('/api/me', requireAuth, (req, res) => {
 });
 
 // --- API: user-status (crea la fila si no existe y devuelve roblox_id) ---
+// Refrescar avatar de Roblox desde su API pública (máx. 1 vez por hora por usuario).
+// Usamos /v1/users/avatar-headshot: devuelve una URL CDN (t0.rbxcdn.com) que
+// CAMBIA cuando el avatar cambia, a diferencia del redirect headshot-thumbnail.
+const avatarRefreshCache = new Map();
+async function refrescarAvatarRoblox(robloxId, guardado) {
+  if (!robloxId) return guardado;
+  const id = String(robloxId);
+  const ahora = Date.now();
+  if (ahora - (avatarRefreshCache.get(id) || 0) < 60 * 60 * 1000) return guardado;
+  avatarRefreshCache.set(id, ahora);
+  try {
+    const r = await fetch(
+      `https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${id}&size=420x420&format=Png&isCircular=false`,
+      { signal: AbortSignal.timeout(6000) }
+    );
+    if (!r.ok) return guardado;
+    const d = await r.json();
+    const item = d.data && d.data[0];
+    const url = item && item.state === 'Completed' && item.imageUrl;
+    if (url && url !== guardado) {
+      await pool.query('UPDATE verified_users SET roblox_avatar = ? WHERE roblox_id = ?', [url, id]);
+      return url;
+    }
+  } catch (e) { /* silencioso: usa el guardado */ }
+  return guardado;
+}
+
 app.get('/api/user-status', requireAuth, async (req, res) => {
   try {
     const discordId = req.session.discordUser.id;
@@ -320,12 +347,16 @@ app.get('/api/user-status', requireAuth, async (req, res) => {
     // La BD y la sesión mandan (si alguno dice verificado, está verificado)
     const fullyVerified = estado.fully_verified || esVerificado(req.session.discordUser.fully_verified);
 
+    // Refrescar avatar de Roblox desde su API pública (se guarda si cambió)
+    const avatar = await refrescarAvatarRoblox(estado.roblox_id, estado.roblox_avatar);
+    req.session.discordUser.roblox_avatar = avatar;
+
     res.json({
       fully_verified: fullyVerified,
       roblox_verified: !!estado.roblox_id,
       roblox_id: estado.roblox_id || null,
       roblox_username: estado.roblox_username || null,
-      roblox_avatar: estado.roblox_avatar || null
+      roblox_avatar: avatar || null
     });
   } catch (err) {
     console.error('Error user-status:', err.message);
