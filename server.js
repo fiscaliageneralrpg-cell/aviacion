@@ -690,12 +690,14 @@ app.get('/formulario-lan-academy.html', requireAuth, (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'formulario-lan-academy.html'));
 });
 
-// --- Página de PLANES DE VUELO (SOLO PILOTOS con formulario aprobado) ---
+// --- Página de PLANES DE VUELO (PILOTO: con rol Piloto O formulario aprobado) ---
 app.get('/dashboard/planes-de-vuelo', requireVerificado, async (req, res) => {
   try {
     const discordId = String(req.session.discordUser.id);
-    if (!(await academyAprobado(discordId))) {
-      return res.redirect('/dashboard');   // sin aprobación no entra
+    const ids = await obtenerRangosIds(discordId);
+    const tieneRolPiloto = ids.includes('1555489377151623178');
+    if (!(await academyAprobado(discordId)) && !tieneRolPiloto) {
+      return res.redirect('/dashboard');
     }
     // ⚠️ Ya NO redirigimos a ATC aunque tenga el rol: si el usuario eligió
     // "Planes de Vuelo", debe ver SU página de piloto (puede tener ambos roles).
@@ -979,6 +981,9 @@ async function academyAprobado(discordId) {
 
 async function requiereAprobacion(req, res) {
   const discordId = String(req.session.discordUser.id);
+  // Roles definitivos (Piloto / ATC) dan acceso directo, sin formulario
+  const ids = await obtenerRangosIds(discordId);
+  if (ids.includes('1555489377151623178') || ids.includes('1555512718046404609')) return discordId;
   if (!(await academyAprobado(discordId))) {
     res.status(403).json({ error: 'Primero debes completar y aprobar tu formulario de admisión.' });
     return null;
@@ -2391,7 +2396,11 @@ app.post('/api/flight-plans/:id/mi-estatus', requireAuth, async (req, res) => {
     const [rows] = await pool.query('SELECT * FROM flight_plans WHERE id = ?', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Plan no encontrado' });
     const fp = rows[0];
-    if (fp.discord_id !== discordId) return res.status(403).json({ error: 'No es tu plan' });
+    // Dueño del plan O controlador ATC pueden avanzar el estatus
+    const esControl = await esControlador(discordId);
+    if (fp.discord_id !== discordId && !esControl) {
+      return res.status(403).json({ error: 'No es tu plan' });
+    }
     const sig = req.body && req.body.status;
     if (!ESTATUS_PILOTO.includes(sig)) return res.status(400).json({ error: 'Estado no válido' });
     const idx = ESTATUS_PILOTO.indexOf(fp.atc_stage || 'VERIFIED');
@@ -2402,8 +2411,10 @@ app.post('/api/flight-plans/:id/mi-estatus', requireAuth, async (req, res) => {
       `UPDATE flight_plans SET atc_stage = ?, status = ?, finished_at = ?, updated_at = NOW() WHERE id = ?`,
       [sig, fin ? 'finished' : 'active', fin ? new Date() : null, fp.id]
     );
-    await notificar(discordId, 'Actualización de tu vuelo',
-      'Tu vuelo pasó a: ' + sig, 'plane');
+    const NOMBRES_EST = { TAXI:'Vuelo en taxi', LINEUP:'En pista para despegar', AIR:'En el aire',
+                         ARRIVED:'Llegó al destino', PARKING:'Estacionando / bajando pasajeros', FINISHED:'Finalizado' };
+    await notificar(fp.discord_id, 'Actualización de tu vuelo',
+      'Tu vuelo pasó a: ' + (NOMBRES_EST[sig] || sig), 'plane');
     res.json({ success: true, atc_stage: sig });
   } catch (err) {
     console.error('Error mi-estatus:', err.message);

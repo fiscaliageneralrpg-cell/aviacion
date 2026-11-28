@@ -803,6 +803,7 @@
       planesEnPantalla = pagina;   // guardar para abrir detalle sin búsquedas
       box.innerHTML = pagina.map((p, idx) => {
         const esMio = !yoId || String(p.discord_id) === yoId;
+        const puedeDetalle = esMio || esAtc;
         return `
         <div class="plan-row" style="animation-delay:${idx * 0.06}s">
           <div>
@@ -840,7 +841,7 @@
                 ${p.has_squawk && !p.squawk_validated && !['rejected','finished','cancelled'].includes(p.status) ? '<button class="mini-btn" data-clearance="' + p.id + '">Validar Squawk</button>' : ''}
               `}
             `}
-            ${esMio ? '<button class="mini-btn ver-detalle" data-id="' + p.id + '">Ver detalle</button>' : ''}
+            ${puedeDetalle ? '<button class="mini-btn ver-detalle" data-id="' + p.id + '">Ver detalle</button>' : ''}
           </div>
         </div>`; }).join('');
 
