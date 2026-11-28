@@ -200,7 +200,7 @@
   <div class="bg"></div>
   <nav><div class="container nav-inner">
     <div class="brand"><img src="https://i.imgur.com/V47UGra.png" alt="LAN"><span>LATIN AVIATION<br>NETWORK</span></div>
-    <a href="/dashboard" class="btn-back" style="margin-left:auto"><i class="ico ico-arrow-left"></i> Volver al dashboard</a>
+    <a href="/dashboard" class="btn-back" style="margin-left:auto"><svg viewBox="0 0 24 24" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg> Volver al dashboard</a>
     <div class="nav-user"><span class="nav-avatar" id="nav-avatar">AT</span>
       <div><b id="nav-name">Controlador</b><small id="nav-pos">ATC</small></div></div>
   </div></nav>
@@ -434,6 +434,28 @@
           $('a-ok').onclick=()=>{const rw=$('in-runway').value.trim(); if(!rw)return alert('Indica la pista');
             accion(s.id,'/clear',{runway:rw,sid:$('in-sid').value.trim()});};
           $('a-no').onclick=()=>{const m=prompt('Motivo del rechazo:');if(m)accion(s.id,'/decision',{action:'reject',reason:m});};
+        } else {
+          // ATC también puede avanzar el estatus (taxi → pista → aire → llegada → estacionar → final)
+          const SIG = { VERIFIED:'TAXI', TAXI:'LINEUP', LINEUP:'AIR', AIR:'ARRIVED', ARRIVED:'PARKING', PARKING:'FINISHED' };
+          const NOMBRE = { VERIFIED:'Verificado', TAXI:'Vuelo en taxi', LINEUP:'En pista para despegar',
+                           AIR:'En el aire', ARRIVED:'Llegó al destino', PARKING:'Estacionando / bajando pasajeros', FINISHED:'Finalizado' };
+          const sig = SIG[s.atc_stage];
+          acc.innerHTML = `
+            <div style="width:100%;padding:10px 12px;border-radius:11px;background:rgba(0,102,255,.12);border:1px solid rgba(0,212,255,.4);margin-bottom:12px">
+              <b>ESTATUS ACTUAL: ${esc(NOMBRE[s.atc_stage] || s.atc_stage || s.status)}</b>
+            </div>
+            ${sig ? '<button class="btn btn-green" id="a-next">Siguiente estatus → ' + esc(NOMBRE[sig]) + '</button>' : '<div class="plan-bloqueado">✅ Vuelo finalizado</div>'}`;
+          if (sig) $('a-next').onclick = async () => {
+            const btn = $('a-next'); btn.disabled = true; btn.textContent = 'Actualizando…';
+            try {
+              const resp = await fetch('/api/flight-plans/' + s.id + '/mi-estatus', {
+                method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ status: sig })
+              });
+              const dd = await resp.json();
+              if (!resp.ok) throw new Error(dd.error || 'No se pudo actualizar');
+              $('strip-modal').classList.remove('active'); recargar(true);
+            } catch (err) { alert('❌ ' + err.message); btn.disabled = false; btn.textContent = 'Siguiente estatus → ' + NOMBRE[sig]; }
+          };
         }
         $('strip-modal').classList.add('active');
       }catch(e){console.error(e);}
