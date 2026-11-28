@@ -1828,6 +1828,22 @@ app.post('/api/verify-complete', requireAuth, async (req, res) => {
   }
 });
 
+// 🧹 Borrar TODOS los planes de vuelo (solo staff/fundador)
+app.post('/api/admin/flight-plans/delete-all', requireAuth, async (req, res) => {
+  try {
+    const discordId = String(req.session.discordUser.id);
+    if (!(await esStaff(discordId))) {
+      return res.status(403).json({ error: 'Sin permisos de staff' });
+    }
+    const [r] = await pool.query('DELETE FROM flight_plans');
+    console.log(`🧹 Staff ${discordId} eliminó ${r.affectedRows} planes de vuelo`);
+    res.json({ success: true, eliminados: r.affectedRows });
+  } catch (err) {
+    console.error('Error delete-all planes:', err.message);
+    res.status(500).json({ error: 'Error interno' });
+  }
+});
+
 // ============================================================
 // ✈️ LAN ATC OPERATIONS — Flight Strips y transferencias
 // ============================================================
